@@ -140,6 +140,13 @@ namespace Project1.Map.EditorTools
             foreach (var mf in arch.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.sharedMesh == null) continue;
+                // 런타임 NavMesh(RuntimeNavMesh)가 MeshCollider 모양을 읽으려면 메시 Read/Write가 켜져 있어야 한다 —
+                // 꺼져 있으면 게임 시작 때 에러가 나고, 콘솔 Error Pause가 켜져 있으면 게임이 멈춘다.
+                if (!mf.sharedMesh.isReadable && AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(mf.sharedMesh)) is ModelImporter mi && !mi.isReadable)
+                {
+                    mi.isReadable = true;
+                    mi.SaveAndReimport();
+                }
                 var mc = mf.GetComponent<MeshCollider>();
                 if (mc == null) mc = mf.gameObject.AddComponent<MeshCollider>();
                 mc.sharedMesh = mf.sharedMesh;
