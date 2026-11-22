@@ -124,8 +124,48 @@ namespace Project1.Map.EditorTools
             var rot = modelLongZ != spanZ ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
             var size = modelLongZ != spanZ ? new Vector3(b.size.z, b.size.y, b.size.x) : b.size;
             var bottom = new Vector3(b.center.x, b.min.y, b.center.z);
-            if (Place("BridgeArch", south.parent, rot, bottom, size, false, false, $"{ModelPrefix}BridgeArch_{south.parent.name}") != null)
-            { Hide(south); Hide(north); }
+            var go = Place("BridgeArch", south.parent, rot, bottom, size, false, false, $"{ModelPrefix}BridgeArch_{south.parent.name}");
+            if (go == null) return;
+            Hide(south); Hide(north);
+            AddArchCollider(go.transform, south.gameObject.layer);
+        }
+
+        /// <summary>
+        /// 아치 모델 모양 그대로 막는 충돌(MeshCollider, 정적). 모델 기둥은 양 끝에서 폭의 약 27%(교각 블록 1m보다 두꺼움)이고
+        /// 위는 아치 곡선이라 교각 블록 충돌만으로는 기둥 속에 들어간다. 교각 블록 충돌은 모델 기둥 안에 그대로 남는다.
+        /// </summary>
+        private static int AddArchCollider(Transform arch, int layer)
+        {
+            int n = 0;
+            foreach (var mf in arch.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                var mc = mf.GetComponent<MeshCollider>();
+                if (mc == null) mc = mf.gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
+                mf.gameObject.layer = layer;
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>맵 전체를 다시 꾸미지 않고, 이미 놓인 다리 아치 모델에만 충돌을 붙이고 메인 씬을 저장한다(배치 모드 -executeMethod로도 쓴다).</summary>
+        [MenuItem("Tools/BG/다리 아치 충돌 맞추기")]
+        public static void FixBridgeArchColliders()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.GetRootGameObjects().Any(g => g.name == RootName))
+                scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
+            int arches = 0, cols = 0;
+            foreach (var t in scene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Where(t => t.name.StartsWith($"{ModelPrefix}BridgeArch_")).ToArray())
+            {
+                var pier = t.parent != null ? t.parent.Find("Arch_Pier_S") : null;
+                cols += AddArchCollider(t, pier != null ? pier.gameObject.layer : t.gameObject.layer);
+                arches++;
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[BG] 다리 아치 {arches}개에 모델 모양 충돌 {cols}개");
         }
 
         /// <summary>두 상자(몸 + 머리판 등)를 감싸는 자리에 모델 하나. 머리판이 +Z 쪽이면 모델 앞(+Z)을 반대로.</summary>
